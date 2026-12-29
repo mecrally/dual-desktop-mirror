@@ -18,7 +18,6 @@ internal sealed class MirrorForm : Form
     private System.Windows.Forms.Timer? _timer;
     private Bitmap? _wallpaper;
     private bool _hotkey;
-    private StartMenuMover? _startMover;
     private EventWaitHandle? _quitEvent;
 
     private IntPtr _thumb;
@@ -87,7 +86,6 @@ internal sealed class MirrorForm : Form
             Application.OleRequired();
             _dropForwarder = new DropForwarder(this);
             Log.Write("RegisterDragDrop hr=0x" + Native.RegisterDragDrop(Handle, _dropForwarder).ToString("X8"));
-            if (_opt.Start) _startMover = new StartMenuMover(this);
             AttachToDesktop();
             _timer = new System.Windows.Forms.Timer { Interval = 250 };
             _timer.Tick += (_, _) => Maintain();
@@ -602,7 +600,6 @@ internal sealed class MirrorForm : Form
             _timer?.Stop();
             if (_hotkey) Native.UnregisterHotKey(Handle, 1);
             ReleaseThumbnail();
-            _startMover?.Dispose();
             _menu?.Dispose();
             Native.RevokeDragDrop(Handle);
             _overlay?.Dispose();

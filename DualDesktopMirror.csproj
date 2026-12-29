@@ -9,7 +9,7 @@
     <AssemblyName>DualDesktopMirror</AssemblyName>
     <RootNamespace>DualDesktopMirror</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>0.5.2</Version>
+    <Version>0.5.3</Version>
     <AssemblyTitle>Dual Desktop Mirror</AssemblyTitle>
     <Product>Dual Desktop Mirror</Product>
     <Company>Dual Desktop Mirror (open source, MIT)</Company>

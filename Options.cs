@@ -15,7 +15,7 @@ internal sealed class Options
     /// <summary>Non disegna lo sfondo sotto l'anteprima.</summary>
     public bool NoWallpaper { get; private set; }
 
-    /// <summary>Esperimento: il tasto Windows apre Start sul monitor dove sta il mouse.</summary>
+    /// <summary>Non fa più nulla (la copia di Start è stata tolta): resta accettata perché script e servizio la passano ancora.</summary>
     public bool Start { get; private set; }
 
     /// <summary>Esegue come servizio di Windows: avvia l'agente nella sessione dell'utente e lo tiene attivo.</summary>

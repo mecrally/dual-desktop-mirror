@@ -26,6 +26,16 @@ internal static class OpenOnMonitor
             return;
         }
 
+        WatchNewWindows(before, target);
+    }
+
+    /// <summary>Le finestre visibili adesso (da confrontare con quelle di dopo).</summary>
+    public static HashSet<IntPtr> Snapshot() => VisibleTopLevel();
+
+    /// <summary>Come Run, ma l'apertura l'ha avviata qualcun altro (per esempio un clic nel menu Start):
+    /// le nuove finestre di programma vengono portate sul monitor indicato.</summary>
+    public static void WatchNewWindows(HashSet<IntPtr> before, Screen target)
+    {
         string targetName = target.DeviceName;
         _ = Task.Run(async () =>
         {

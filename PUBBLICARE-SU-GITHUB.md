@@ -3,7 +3,7 @@
 ## 1. Prima di pubblicare
 - Apri `LICENSE` e sostituisci `<INSERISCI IL TUO NOME>` col nome che vuoi mostrare (o un nickname).
 - Controlla che nella cartella non ci siano dati tuoi: il log non è nella cartella del progetto, e `.gitignore` esclude `bin`, `obj` e `publish`.
-- Conviene pubblicare quando hai verificato che funziona: nel README c'è scritto che è un prototipo.
+- Conviene pubblicare quando hai verificato che funziona: nel README c'è scritto che è un prototipo. Questa guida (`PUBBLICARE-SU-GITHUB.md`) puoi non caricarla.
 
 ## 2. Crea il repository
 1. Vai su github.com, accedi, poi **New repository**.
@@ -15,6 +15,8 @@
 ## 3. Carica il codice
 **Con GitHub Desktop (più facile)**: installalo, *File → Add local repository* e scegli la cartella `DualDesktopMirror`
 (se chiede di creare il repository, accetta), poi **Publish repository**.
+
+**Dal browser, senza installare nulla**: nella pagina del repository appena creato clicca *uploading an existing file*, trascina dentro **tutto il contenuto** della cartella `DualDesktopMirror` (cartelle comprese, e anche `.github`: serve per l'exe automatico), poi **Commit changes**. Per l'exe: *Releases → Create a new release → Choose a tag*, scrivi `v0.5.3`, *Create new tag*, poi **Publish release**.
 
 **Da terminale** (nella cartella del progetto; installa Git con `winget install Git.Git` se manca):
 ```
@@ -33,8 +35,8 @@ Alla prima volta si apre il browser per accedere a GitHub.
 
 **Su GitHub, in automatico**: dalla cartella del progetto
 ```
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.5.3
+git push origin v0.5.3
 ```
 Nella scheda **Actions** parte la compilazione; a fine lavoro, in **Releases** trovi `DualDesktopMirror.exe` da scaricare.
 Se Actions dà errore, mandami il testo dell'errore.

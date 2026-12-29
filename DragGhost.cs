@@ -146,12 +146,10 @@ internal sealed class DragGhost : Form
                 g2.DrawImage(canvas, new Rectangle(0, 0, w, h), 0, 0, union.Width, union.Height, GraphicsUnit.Pixel, attrs);
             }
 
-            var ghost = new DragGhost
-            {
-                _grip = new Point((int)Math.Round((grip.X - union.X) * scale), (int)Math.Round((grip.Y - union.Y) * scale)),
-            };
+            var gripInImage = new Point((int)Math.Round((grip.X - union.X) * scale), (int)Math.Round((grip.Y - union.Y) * scale));
+            var ghost = new DragGhost { _grip = gripInImage };
             ghost.Size = image.Size;
-            ghost.Location = new Point(cursorScreen.X - ghost._grip.X, cursorScreen.Y - ghost._grip.Y);
+            ghost.Location = new Point(cursorScreen.X - gripInImage.X, cursorScreen.Y - gripInImage.Y);
             ghost.Show();
             ghost.SetBitmap(image);
             ghost.MoveTo(cursorScreen);
