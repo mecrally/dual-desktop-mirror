@@ -1,0 +1,55 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # serve per creare la Release quando si pubblica un tag
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish portable exe (single file, self-contained)
+        run: dotnet publish DualDesktopMirror.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+
+      - name: Package zip with the service installer
+        shell: pwsh
+        run: |
+          $zip = "DualDesktopMirror-${{ github.ref_name }}-win-x64.zip"
+          New-Item -ItemType Directory -Force -Path pkg | Out-Null
+          Copy-Item publish/DualDesktopMirror.exe pkg/
+          foreach ($f in 'install-service.cmd','uninstall-service.cmd','install-startup.cmd','uninstall-startup.cmd','stop.cmd','mostra-log.cmd','README.md','LICENSE') {
+            Copy-Item $f pkg/
+          }
+          Compress-Archive -Path pkg/* -DestinationPath $zip
+          Get-ChildItem *.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: DualDesktopMirror-win-x64
+          path: |
+            publish/DualDesktopMirror.exe
+            DualDesktopMirror-*-win-x64.zip
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            publish/DualDesktopMirror.exe
+            DualDesktopMirror-*-win-x64.zip
+          body: |
+            **Portable:** download `DualDesktopMirror.exe` and run it. Nothing to install.
+
+            **As a service (starts with Windows):** download the `.zip`, extract it, and double-click `install-service.cmd`.
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
