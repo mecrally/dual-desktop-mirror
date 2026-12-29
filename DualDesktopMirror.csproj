@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DualDesktopMirror</AssemblyName>
+    <RootNamespace>DualDesktopMirror</RootNamespace>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>0.5.2</Version>
+    <AssemblyTitle>Dual Desktop Mirror</AssemblyTitle>
+    <Product>Dual Desktop Mirror</Product>
+    <Company>Dual Desktop Mirror (open source, MIT)</Company>
+    <Copyright>MIT License</Copyright>
+    <Description>Mirrors (duplicates) the Windows desktop icons on the second monitor</Description>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.*" />
+  </ItemGroup>
+
+</Project>
