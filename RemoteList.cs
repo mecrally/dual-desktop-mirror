@@ -127,13 +127,18 @@ internal sealed class RemoteList : IDisposable
     }
 
     /// <summary>Seleziona o deseleziona un'icona (index = -1: tutte).</summary>
-    public void SetSelected(int index, bool on)
+    public void SetSelected(int index, bool on) => SetState(index, 0x0002 /*LVIS_SELECTED*/, on);
+
+    /// <summary>Evidenzia un'icona come destinazione di un trascinamento (la disegna Windows, quindi si vede su entrambi i monitor).</summary>
+    public void SetDropTarget(int index, bool on) => SetState(index, 0x0008 /*LVIS_DROPHILITED*/, on);
+
+    private void SetState(int index, int state, bool on)
     {
         if (!Ok) return;
         var item = new byte[88];
         BitConverter.GetBytes(0x0008).CopyTo(item, 0);        // mask = LVIF_STATE
-        BitConverter.GetBytes(on ? 2 : 0).CopyTo(item, 12);   // state = LVIS_SELECTED
-        BitConverter.GetBytes(2).CopyTo(item, 16);            // stateMask = LVIS_SELECTED
+        BitConverter.GetBytes(on ? state : 0).CopyTo(item, 12); // state
+        BitConverter.GetBytes(state).CopyTo(item, 16);        // stateMask
         if (!Write(item)) return;
         Native.SendMessageW(_lv, 0x102B /*LVM_SETITEMSTATE*/, new IntPtr(index), _mem);
     }

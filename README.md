@@ -5,7 +5,7 @@ Windows shows desktop icons only once, so a dual-monitor setup leaves the second
 DualDesktopMirror shows a live copy of your real desktop (wallpaper, icons, selection, size) on the second monitor,
 and forwards mouse and keyboard to the real desktop. Windows stays in *Extend* mode, so each monitor keeps its own windows.
 
-> **Status: experimental prototype (v0.5.3).** Built for Windows 11, tested only on the author's PC. Use at your own risk.
+> **Status: experimental prototype (v0.5.4).** Built for Windows 11, tested only on the author's PC. Use at your own risk.
 
 Not to be confused with screen-streaming tools also called "Desktop Mirror": this one does not stream or share your screen,
 it only duplicates the desktop icons across your monitors.
@@ -20,7 +20,8 @@ window placed just above the wallpaper on the second monitor. No icon is redrawn
 - **Right click on the second monitor:** the real Windows menu (Refresh, New, Undo, Terminal...) opens on the monitor you clicked and the pointer stays there.
 - **Drag and drop uses Windows' own drop targets:** dropping a file on a folder, on the Recycle Bin, on a program or on the desktop does exactly what Windows does
   (move on the same drive, copy on another, Ctrl = copy, Shift = move), with the native progress windows and the "Move to..." drag hints. Dragging an icon on empty space moves it by grid steps.
-  While you drag, the icon(s) and name(s) follow the pointer as a semi-transparent image, like on the main monitor.
+  Dragging an icon uses the Windows Shell drag: semi-transparent icon (thumbnail and shortcut arrow included), the "Move to Recycle Bin" label
+  next to the pointer and the highlighted target, like on the main monitor.
 - **Double click opens on the monitor you clicked** (files, folders, shortcuts, Recycle Bin, This PC...): the window is moved there if the program opens it elsewhere.
 - Runs silently: no tray icon, no window in the taskbar, with its own icon and file description.
 - Can run as a **Windows service** (starts with Windows and at every logon) or as a logon task.

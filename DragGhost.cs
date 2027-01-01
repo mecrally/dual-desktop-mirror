@@ -6,7 +6,8 @@ using System.Runtime.InteropServices;
 namespace DualDesktopMirror;
 
 /// <summary>
-/// L'immagine che segue il puntatore durante un trascinamento: icona e nome semitrasparenti, come sul desktop vero.
+/// L'immagine che segue il puntatore durante un trascinamento: icona e nome, come sul desktop vero.
+/// Di norma la mostra Windows (vedi ShellDrag) e qui la si disegna soltanto; come riserva c'è una finestra nostra.
 /// È una finestra "layered" trasparente al mouse: non disturba il punto in cui rilasci.
 /// </summary>
 internal sealed class DragGhost : Form
@@ -63,13 +64,14 @@ internal sealed class DragGhost : Form
     }
 
     /// <summary>
-    /// Costruisce l'immagine delle icone trascinate (nel disegno originale del monitor di origine) e la mostra sotto il puntatore.
-    /// <paramref name="grip"/> è il punto afferrato, in coordinate della lista delle icone.
+    /// Disegna le icone trascinate come sono sul desktop (anteprima, freccetta dei collegamenti, nome), a colori pieni:
+    /// la trasparenza la aggiunge chi le mostra. <paramref name="grip"/> è il punto afferrato, in coordinate della lista;
+    /// <paramref name="imageGrip"/> è lo stesso punto dentro l'immagine.
     /// </summary>
-    public static DragGhost? Create(RemoteList remote, IReadOnlyList<int> items, Func<int, string?> parsingOf,
-        POINT grip, double scale, Point cursorScreen)
+    public static Bitmap? Render(RemoteList remote, IReadOnlyList<int> items, Func<int, string?> parsingOf,
+        POINT grip, double scale, out Point imageGrip)
     {
-        Bitmap? image = null;
+        imageGrip = Point.Empty;
         try
         {
             var parts = new List<(int Index, Rectangle Bounds, Rectangle Icon, Rectangle Label)>();
@@ -111,14 +113,16 @@ internal sealed class DragGhost : Form
                 {
                     string? parsing = parsingOf(part.Index);
                     Rectangle ic = part.Icon;
-                    int side = ic.IsEmpty ? 48 : Math.Max(16, Math.Min(ic.Width, ic.Height));
+                    // il riquadro della lista è più grande dell'icona di 2 bordi per lato
+                    int side = ic.IsEmpty ? 48 : Math.Max(16, Math.Min(ic.Width, ic.Height) - 4 * SystemInformation.BorderSize.Height);
                     int cx = ic.IsEmpty ? part.Bounds.X + part.Bounds.Width / 2 : ic.X + ic.Width / 2;
                     int top = ic.IsEmpty ? part.Bounds.Y + 4 : ic.Y + (ic.Height - side) / 2;
                     var iconRect = new Rectangle(cx - side / 2 - union.X, top - union.Y, side, side);
                     if (parsing != null)
                     {
                         using Bitmap? icon = ShellIcon.Get(parsing, side);
-                        if (icon != null) g.DrawImage(icon, iconRect);
+                        if (icon != null) g.DrawImage(icon, FitBottom(icon.Size, iconRect));
+                        IconOverlay.Draw(g, parsing, iconRect);
                     }
 
                     string? name = remote.ItemText(part.Index);
@@ -135,23 +139,50 @@ internal sealed class DragGhost : Form
                 }
             }
 
-            // semitrasparente, ed eventualmente ridimensionata se i due monitor hanno una scala diversa
+            imageGrip = new Point((int)Math.Round((grip.X - union.X) * scale), (int)Math.Round((grip.Y - union.Y) * scale));
+            // ridimensionata solo se i due monitor hanno una scala diversa
             int w = Math.Max(1, (int)Math.Round(union.Width * scale)), h = Math.Max(1, (int)Math.Round(union.Height * scale));
-            image = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            if (w == union.Width && h == union.Height) return canvas.Clone(new Rectangle(0, 0, w, h), PixelFormat.Format32bppArgb);
+            var image = new Bitmap(w, h, PixelFormat.Format32bppArgb);
             using (var g2 = Graphics.FromImage(image))
-            using (var attrs = new ImageAttributes())
             {
                 g2.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                attrs.SetColorMatrix(new ColorMatrix { Matrix33 = GhostAlpha }, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
-                g2.DrawImage(canvas, new Rectangle(0, 0, w, h), 0, 0, union.Width, union.Height, GraphicsUnit.Pixel, attrs);
+                g2.DrawImage(canvas, new Rectangle(0, 0, w, h), 0, 0, union.Width, union.Height, GraphicsUnit.Pixel);
             }
+            return image;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Immagine del trascinamento: " + ex.Message);
+            return null;
+        }
+    }
 
-            var gripInImage = new Point((int)Math.Round((grip.X - union.X) * scale), (int)Math.Round((grip.Y - union.Y) * scale));
-            var ghost = new DragGhost { _grip = gripInImage };
-            ghost.Size = image.Size;
-            ghost.Location = new Point(cursorScreen.X - gripInImage.X, cursorScreen.Y - gripInImage.Y);
+    /// <summary>Le anteprime non quadrate stanno centrate e appoggiate in basso nel riquadro dell'icona, come sul desktop.</summary>
+    private static Rectangle FitBottom(Size image, Rectangle box)
+    {
+        double k = Math.Min(1.0, Math.Min((double)box.Width / image.Width, (double)box.Height / image.Height));
+        int w = Math.Max(1, (int)Math.Round(image.Width * k)), h = Math.Max(1, (int)Math.Round(image.Height * k));
+        return new Rectangle(box.X + (box.Width - w) / 2, box.Bottom - h, w, h);
+    }
+
+    /// <summary>Mostra <paramref name="picture"/> semitrasparente sotto il puntatore (riserva, se il trascinamento della Shell non parte).</summary>
+    public static DragGhost? Create(Bitmap picture, Point imageGrip, Point cursorScreen)
+    {
+        try
+        {
+            using var faded = new Bitmap(picture.Width, picture.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(faded))
+            using (var attrs = new ImageAttributes())
+            {
+                attrs.SetColorMatrix(new ColorMatrix { Matrix33 = GhostAlpha }, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+                g.DrawImage(picture, new Rectangle(0, 0, picture.Width, picture.Height), 0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel, attrs);
+            }
+            var ghost = new DragGhost { _grip = imageGrip };
+            ghost.Size = faded.Size;
+            ghost.Location = new Point(cursorScreen.X - imageGrip.X, cursorScreen.Y - imageGrip.Y);
             ghost.Show();
-            ghost.SetBitmap(image);
+            ghost.SetBitmap(faded);
             ghost.MoveTo(cursorScreen);
             return ghost;
         }
@@ -159,10 +190,6 @@ internal sealed class DragGhost : Form
         {
             Log.Write("Immagine del trascinamento: " + ex.Message);
             return null;
-        }
-        finally
-        {
-            image?.Dispose();
         }
     }
 

@@ -12,14 +12,18 @@ internal interface IShellItemImageFactory
 /// <summary>L'icona di una voce del desktop (file, cartella, Cestino, Questo PC...) con la trasparenza, come la disegna Windows.</summary>
 internal static class ShellIcon
 {
-    private const int SIIGBF_ICONONLY = 0x04;
+    private const int SIIGBF_RESIZETOFIT = 0x00, SIIGBF_ICONONLY = 0x04;
     private static readonly Guid IID_IShellItemImageFactory = new("BCC18B79-BA16-442F-80C4-8A59C30C463B");
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IntPtr ppv);
 
-    /// <summary>Restituisce l'icona quadrata di lato <paramref name="size"/>, oppure null se Windows non la dà.</summary>
-    public static Bitmap? Get(string parsingName, int size)
+    /// <summary>L'immagine che si vede sul desktop: l'anteprima del contenuto se c'è (foto, video, cartelle), altrimenti l'icona.
+    /// Un'anteprima può essere più stretta o più bassa di <paramref name="size"/>. Null se Windows non la dà.</summary>
+    public static Bitmap? Get(string parsingName, int size) =>
+        Get(parsingName, size, SIIGBF_RESIZETOFIT) ?? Get(parsingName, size, SIIGBF_ICONONLY);
+
+    private static Bitmap? Get(string parsingName, int size, int flags)
     {
         IntPtr unk = IntPtr.Zero, hbm = IntPtr.Zero;
         try
@@ -27,7 +31,7 @@ internal static class ShellIcon
             Guid iid = IID_IShellItemImageFactory;
             if (SHCreateItemFromParsingName(parsingName, IntPtr.Zero, ref iid, out unk) != 0 || unk == IntPtr.Zero) return null;
             var factory = (IShellItemImageFactory)Marshal.GetObjectForIUnknown(unk);
-            if (factory.GetImage(new SIZE { cx = size, cy = size }, SIIGBF_ICONONLY, out hbm) != 0 || hbm == IntPtr.Zero) return null;
+            if (factory.GetImage(new SIZE { cx = size, cy = size }, flags, out hbm) != 0 || hbm == IntPtr.Zero) return null;
             return FromHBitmapKeepingAlpha(hbm);
         }
         catch (Exception ex)

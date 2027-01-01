@@ -36,6 +36,7 @@ internal sealed class MirrorForm : Form
     private POINT _downScreen;
     private Point _downLocal;
     private List<int> _dragItems = new();
+    private int _dropItem = -1; // icona evidenziata come destinazione
     private POINT _dragStartList;
     private SelectionOverlay? _overlay;
     private List<(int Index, Rectangle Rect)> _marqRects = new();
@@ -351,57 +352,64 @@ internal sealed class MirrorForm : Form
             return;
         }
         Capture = false;
-        List<int> selected = _remote.SelectedItems();
+        RemoteList remote = _remote;
+        List<int> selected = remote.SelectedItems();
         if (!selected.Contains(_downItem))
         {
-            // si trascina un'icona non ancora selezionata: la si seleziona con un clic
-            Forward(WM_LBUTTONDOWN, _downWParam, _downScreen);
-            Forward(WM_LBUTTONUP, IntPtr.Zero, _downScreen);
+            // come sul desktop vero: l'icona afferrata non risulta selezionata mentre la trascini, e le altre si deselezionano
+            remote.ClearSelection();
             selected = new List<int> { _downItem };
         }
-        var paths = new List<string>();
+        var parsing = new Dictionary<int, string>();
         foreach (int i in selected)
         {
-            string? n = _remote.ItemText(i);
-            string? p = n == null ? null : DesktopItems.ResolvePath(n);
-            if (p != null) paths.Add(p);
+            string? n = remote.ItemText(i);
+            string? p = n == null ? null : DesktopItems.ParsingFor(n);
+            if (p != null) parsing[i] = p;
         }
         _dragItems = selected;
         _dragStartList = ToListClient(_downScreen);
 
-        var data = new DataObject();
-        if (paths.Count > 0) data.SetData(DataFormats.FileDrop, paths.ToArray());
-        else data.SetData(DataFormats.Text, "icona");
-
-        // l'immagine che segue il puntatore (icona e nome semitrasparenti), come sul desktop di sinistra
-        DragGhost? ghost = null;
-        try
-        {
-            RemoteList remote = _remote;
-            double scale = (double)ClientSize.Width / Math.Max(1, _src.Bounds.Width);
-            ghost = DragGhost.Create(remote, selected, idx =>
-            {
-                string? n = remote.ItemText(idx);
-                return n == null ? null : DesktopItems.ParsingFor(n);
-            }, _dragStartList, scale, Cursor.Position);
-        }
-        catch (Exception ex)
-        {
-            Log.Write("Immagine di trascinamento: " + ex.Message);
-        }
-        QueryContinueDragEventHandler follow1 = (_, _) => ghost?.MoveTo(Cursor.Position);
-        GiveFeedbackEventHandler follow2 = (_, _) => ghost?.MoveTo(Cursor.Position);
-        QueryContinueDrag += follow1;
-        GiveFeedback += follow2;
+        double scale = (double)ClientSize.Width / Math.Max(1, _src.Bounds.Width);
+        using Bitmap? picture = DragGhost.Render(remote, selected, i => parsing.GetValueOrDefault(i), _dragStartList, scale, out Point grip);
 
         _internalDrag = true;
         try
         {
-            DoDragDrop(data, DragDropEffects.Move | DragDropEffects.Copy);
+            // il trascinamento di Esplora risorse: immagine, puntatore ed etichetta ("Sposta in Cestino") sono quelli di Windows
+            if (parsing.Count == 0 || !ShellDrag.Run(parsing.Values.ToList(), picture, grip))
+                RunFallbackDrag(parsing.Values, picture, grip);
         }
         catch (Exception ex)
         {
             Log.Write("Trascinamento: " + ex.Message);
+        }
+        finally
+        {
+            HighlightDropItem(-1);
+            _internalDrag = false;
+            _lDown = false;
+            _dragItems = new List<int>();
+        }
+    }
+
+    /// <summary>Riserva: se la Shell non riconosce le voci si usa il trascinamento di .NET con la nostra immagine.</summary>
+    private void RunFallbackDrag(IEnumerable<string> parsing, Bitmap? picture, Point grip)
+    {
+        Log.Write("Trascinamento: uso la riserva .NET");
+        string[] paths = parsing.Where(p => !p.StartsWith("::", StringComparison.Ordinal)).ToArray();
+        var data = new DataObject();
+        if (paths.Length > 0) data.SetData(DataFormats.FileDrop, paths);
+        else data.SetData(DataFormats.Text, "icona");
+
+        DragGhost? ghost = picture == null ? null : DragGhost.Create(picture, grip, Cursor.Position);
+        QueryContinueDragEventHandler follow1 = (_, _) => ghost?.MoveTo(Cursor.Position);
+        GiveFeedbackEventHandler follow2 = (_, _) => ghost?.MoveTo(Cursor.Position);
+        QueryContinueDrag += follow1;
+        GiveFeedback += follow2;
+        try
+        {
+            DoDragDrop(data, DragDropEffects.Move | DragDropEffects.Copy);
         }
         finally
         {
@@ -412,33 +420,42 @@ internal sealed class MirrorForm : Form
                 ghost.Close();
                 ghost.Dispose();
             }
-            _internalDrag = false;
-            _lDown = false;
-            _dragItems = new List<int>();
         }
+    }
+
+    /// <summary>Evidenzia sul desktop vero (e quindi anche qui) l'icona su cui cadrebbe il trascinamento; -1 = nessuna.</summary>
+    internal void HighlightDropItem(int item)
+    {
+        if (item == _dropItem) return;
+        if (_dropItem >= 0) _remote?.SetDropTarget(_dropItem, false);
+        if (item >= 0) _remote?.SetDropTarget(item, true);
+        _dropItem = item;
     }
 
     internal bool InternalDrag => _internalDrag;
 
     /// <summary>Dove cade un trascinamento: su quale voce del desktop vero (o sul vuoto). Chiamato da DropForwarder.</summary>
-    internal bool ResolveDrop(POINT screenPt, out string key, out string parsing, out bool background)
+    internal bool ResolveDrop(POINT screenPt, out string key, out string parsing, out string name, out int item, out bool background)
     {
+        name = "";
         key = "";
         parsing = "";
         background = false;
         Point local = PointToClient(new Point(screenPt.X, screenPt.Y));
         POINT lc = ToListClient(ToSourceScreen(Pack(local.X, local.Y)));
-        int item = HitItem(lc);
-        if (item >= 0 && _internalDrag && _dragItems.Contains(item)) return false; // sopra se stessa
+        item = HitItem(lc);
+        if (item >= 0 && _internalDrag && _dragItems.Contains(item)) item = -1; // sopra se stessa: come sul vuoto
         if (item < 0)
         {
             background = true;
             key = "vuoto";
             parsing = DesktopItems.UserDesktop;
+            name = ShellNames.DisplayName(parsing, "Desktop");
             return true;
         }
-        string? name = _remote?.ItemText(item);
-        if (name == null) return false;
+        string? text = _remote?.ItemText(item);
+        if (text == null) return false;
+        name = text;
         if (string.Equals(name, DesktopItems.RecycleBinName(), StringComparison.OrdinalIgnoreCase))
         {
             key = "cestino";
@@ -458,6 +475,7 @@ internal sealed class MirrorForm : Form
         if (_remote == null || _dragItems.Count == 0) return;
         Point local = PointToClient(new Point(dropScreen.X, dropScreen.Y));
         POINT dropC = ToListClient(ToSourceScreen(Pack(local.X, local.Y)));
+        if (_dragItems.Contains(HitItem(dropC))) return; // rilasciata su se stessa: resta dov'è
         int dx = dropC.X - _dragStartList.X, dy = dropC.Y - _dragStartList.Y;
         Size sp = _remote.Spacing();
         if (sp.Width > 0) dx = (int)Math.Round(dx / (double)sp.Width) * sp.Width;
